@@ -91,15 +91,14 @@ class View(Modifier):
     end_time: Fraction | None = None
     
     def forward(self, pattern: Pattern) -> Pattern:
-        if not self.end_time :
-            self.end_time = pattern.duration
-        if self.start_time == 0 :
-            return Pattern(notes=pattern.notes, duration=self.end_time)
+        end_time = pattern.duration if self.end_time is None else self.end_time
+        if self.start_time == 0:
+            return Pattern(notes=pattern.notes, duration=end_time)
 
-        notes : list[tuple[Fraction, Note]] = []
+        notes: list[tuple[Fraction, Note]] = []
         for start_time, note in pattern.notes:
             notes.append((start_time - self.start_time, note))
-        duration = self.end_time - self.start_time
+        duration = end_time - self.start_time
         return Pattern(notes=notes, duration=duration)
 
 class Stretch(Modifier):
