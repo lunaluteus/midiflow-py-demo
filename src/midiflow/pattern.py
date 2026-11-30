@@ -1,3 +1,4 @@
+from collections import deque
 from fractions import Fraction
 from typing import Self, Annotated
 from pydantic import BaseModel, Field, model_validator, PrivateAttr
@@ -43,34 +44,32 @@ class Pattern(BaseModel):
         return self._real_end_time
 
     @classmethod
-    def from_track(cls, track : MidiTrack, ppq: Annotated[int, Field(default=480, ge=0)]) -> Self:
-        active_notes: dict[tuple[int, int, int], Fraction] = {}
+    def from_track(cls, track: MidiTrack, ppq: Annotated[int, Field(default=480, gt=0)] = 480) -> Self:
+        active_notes: dict[tuple[int, int], deque[tuple[Fraction, int]]] = {}
         current_time = Fraction(0)
-        pattern : dict[Fraction, list[Note]] = {}
-        
+        notes: list[tuple[Fraction, Note]] = []
+
         for msg in track:
             current_time += Fraction(msg.time, ppq * 4)
-            if msg.type == 'note_on':
-                active_notes[(msg.channel, msg.note, msg.velocity)] = current_time
-            elif msg.type == 'note_off':
-                key = (msg.channel, msg.note, msg.velocity)
-                if key in active_notes:
-                    start_time = active_notes.pop(key)
+            if msg.type == 'note_on' and msg.velocity > 0:
+                active_notes.setdefault((msg.channel, msg.note), deque()).append((current_time, msg.velocity))
+            elif msg.type == 'note_off' or (msg.type == 'note_on' and msg.velocity == 0):
+                key = (msg.channel, msg.note)
+                queue = active_notes.get(key)
+                if queue:
+                    start_time, velocity = queue.popleft()
                     duration = current_time - start_time
-                    note = Note(duration=duration, note=msg.note, velocity=msg.velocity)
-                    if start_time not in pattern:
-                        pattern[start_time] = []
-                    pattern[start_time].append(note)
-        
+                    notes.append((start_time, Note(duration=duration, note=msg.note, velocity=velocity)))
+                    if not queue:
+                        del active_notes[key]
+
         # resolve notes that are still active at the end of the track
-        for (channel, note_num, velocity), start_time in active_notes.items():
-            duration = current_time - start_time
-            note = Note(duration=duration, note=note_num, velocity=velocity)
-            if start_time not in pattern:
-                pattern[start_time] = []
-            pattern[start_time].append(note)
-        
-        return Pattern(notes = pattern, duration = current_time)
+        for (channel, note_num), queue in active_notes.items():
+            for start_time, velocity in queue:
+                duration = current_time - start_time
+                notes.append((start_time, Note(duration=duration, note=note_num, velocity=velocity)))
+
+        return cls(notes=notes, duration=current_time)
 
     @classmethod
     def from_filepath(cls, filepath : str) -> Self:
