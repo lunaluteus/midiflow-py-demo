@@ -33,20 +33,21 @@ class Timeline(BaseModel):
                 for start_time, note in item.notes:
                     if time + start_time >= config.start_time and (config.end_time is None or time + start_time < config.end_time):
                         events.append((time + start_time, channel,
-                                       Message('note_on', note=note.note, velocity=note.velocity)))
+                                       Message('note_on', note=note.note, velocity=note.velocity, channel=channel)))
                         events.append((time + start_time + note.duration, channel,
-                                       Message('note_off', note=note.note, velocity=note.velocity)))
+                                       Message('note_off', note=note.note, velocity=note.velocity, channel=channel)))
             elif isinstance(item, ProgramChange):
-                events.append((time, channel, Message('program_change', program=item.program, channel=channel)))        
-        events = sorted(events, key=lambda e: (e[0], e[1]))
+                events.append((time, channel, Message('program_change', program=item.program, channel=channel)))
+        event_priority = {'note_off': 0, 'program_change': 1, 'note_on': 2}
+        events = sorted(events, key=lambda e: (e[0], event_priority.get(e[2].type, 3), e[1]))
         track = MidiTrack()
         track.append(MetaMessage('set_tempo', tempo=config.tempo, time=0))
-        current_time = config.start_time
+        current_tick = 0
         for time, channel, msg in events:
-            delta_time = time - current_time
-            msg.time = int(delta_time * config.ppq * 4)
+            target_tick = round((time - config.start_time) * config.ppq * 4)
+            msg.time = max(0, target_tick - current_tick)
             track.append(msg)
-            current_time = time
+            current_tick += msg.time
         return track
 
     def to_file(self, config : PlaybackConfig) -> MidiFile:
