@@ -77,6 +77,20 @@ class Timeline(BaseModel):
         """Render the timeline into a `mido.MidiFile`."""
         file = MidiFile(ticks_per_beat=config.ppq)
         track = self.to_track(config)
+        pattern_end = config.start_time
+        for start_time, _, item in self.canvas:
+            if not isinstance(item, Pattern) or item.duration <= 0:
+                continue
+            if config.end_time is not None and start_time >= config.end_time:
+                continue
+            pattern_end = max(pattern_end, start_time + item.duration)
+        if config.end_time is not None:
+            pattern_end = min(pattern_end, config.end_time)
+
+        end_tick = round((pattern_end - config.start_time) * config.ppq * 4)
+        trailing_ticks = end_tick - sum(msg.time for msg in track)
+        if trailing_ticks > 0:
+            track.append(MetaMessage('end_of_track', time=trailing_ticks))
         file.tracks.append(track)
         return file
 
