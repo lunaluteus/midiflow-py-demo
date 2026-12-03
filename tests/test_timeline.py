@@ -73,3 +73,35 @@ def test_to_track_omits_program_changes_from_empty_window():
     config = PlaybackConfig(start_time=Fraction(1), end_time=Fraction(1))
 
     assert [msg.type for msg in timeline.to_track(config)] == ['set_tempo']
+
+
+def test_to_track_omits_zero_duration_notes():
+    pattern = Pattern(notes=[(Fraction(0), Note(note=60, duration=Fraction(0)))])
+    timeline = Timeline(canvas=[(Fraction(0), 2, pattern)])
+
+    assert [msg.type for msg in timeline.to_track(PlaybackConfig())] == ['set_tempo']
+
+
+def test_to_track_keeps_muted_note_from_interrupting_same_pitch():
+    pattern = Pattern(notes=[
+        (Fraction(0), Note(note=60, duration=Fraction(1, 4))),
+        (Fraction(1, 8), Note(note=60, velocity=0)),
+    ])
+    timeline = Timeline(canvas=[(Fraction(0), 2, pattern)])
+
+    track = timeline.to_track(PlaybackConfig())
+
+    assert [(msg.type, msg.time) for msg in track] == [
+        ('set_tempo', 0), ('note_on', 0), ('note_off', 480),
+    ]
+
+
+def test_to_track_keeps_positive_duration_when_both_events_round_to_same_tick():
+    pattern = Pattern(notes=[(Fraction(0), Note(note=60, duration=Fraction(1, 10000)))])
+    timeline = Timeline(canvas=[(Fraction(0), 2, pattern)])
+
+    track = timeline.to_track(PlaybackConfig())
+
+    assert [(msg.type, msg.time) for msg in track] == [
+        ('set_tempo', 0), ('note_on', 0), ('note_off', 0),
+    ]

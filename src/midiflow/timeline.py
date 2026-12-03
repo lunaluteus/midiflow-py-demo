@@ -32,6 +32,8 @@ class Timeline(BaseModel):
         for time, channel, item in self.canvas:
             if isinstance(item, Pattern):
                 for start_time, note in item.notes:
+                    if note.duration == 0 or note.velocity == 0:
+                        continue
                     if time + start_time >= config.start_time and (config.end_time is None or time + start_time < config.end_time):
                         events.append((time + start_time, channel,
                                        Message('note_on', note=note.note, velocity=note.velocity, channel=channel)))
