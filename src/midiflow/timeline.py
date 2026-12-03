@@ -16,7 +16,7 @@ class PlaybackConfig(BaseModel):
     end_time : Annotated[Fraction | None, Field(default=None, ge=0, description="End time in quarter notes")]
     default_programs: Annotated[dict[int, int],
                                 Field(default_factory=lambda: {channel : 0 for channel in range(16)},
-                                      description="Default program changes per channel")]
+                                      description="Initial programs for channels with notes, unless overridden by the timeline")]
 
 class Timeline(BaseModel):
     """Timeline for rendering and playing back MIDI patterns.
@@ -29,12 +29,14 @@ class Timeline(BaseModel):
         """Render the timeline into a single `mido.MidiTrack`."""
         events : list[tuple[Fraction, int, Message]] = []
         initial_programs: dict[int, tuple[Fraction, int]] = {}
+        note_channels: set[int] = set()
         for time, channel, item in self.canvas:
             if isinstance(item, Pattern):
                 for start_time, note in item.notes:
                     if note.duration == 0 or note.velocity == 0:
                         continue
                     if time + start_time >= config.start_time and (config.end_time is None or time + start_time < config.end_time):
+                        note_channels.add(channel)
                         events.append((time + start_time, channel,
                                        Message('note_on', note=note.note, velocity=note.velocity, channel=channel)))
                         events.append((time + start_time + note.duration, channel,
@@ -50,7 +52,13 @@ class Timeline(BaseModel):
                     events.append((time, channel, Message('program_change', program=item.program, channel=channel)))
 
         if config.end_time is None or config.start_time < config.end_time:
-            for channel, (_, program) in initial_programs.items():
+            programs = {
+                channel: program
+                for channel, program in config.default_programs.items()
+                if channel in note_channels
+            }
+            programs.update((channel, program) for channel, (_, program) in initial_programs.items())
+            for channel, program in programs.items():
                 events.append((config.start_time, channel, Message('program_change', program=program, channel=channel)))
 
         event_priority = {'note_off': 0, 'program_change': 1, 'note_on': 2}
