@@ -37,7 +37,11 @@ def test_play_sends_notes_and_program_change(monkeypatch):
         note.note for _, note in pattern1112f.notes
     ]
     assert sum(msg.type == "note_off" for msg in messages) == len(pattern1112f.notes)
-    assert [msg.program for msg in messages if msg.type == "program_change"] == [40]
+    assert (messages[0].type, messages[0].channel, messages[0].program) == ("program_change", 0, 0)
+    assert [(msg.channel, msg.program) for msg in messages if msg.type == "program_change"] == [
+        (0, 0),
+        (0, 40),
+    ]
 
 
 if __name__ == "__main__":
