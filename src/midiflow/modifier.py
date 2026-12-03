@@ -203,13 +203,17 @@ class Invert(Modifier):
         return Pattern(notes=notes, duration=pattern.duration)
 
 class Quantize(Modifier):
-    """Quantize all message time to the nearest specified grid."""
-    
+    """Snap note starts to the nearest multiple of 1/denominator.
+
+    Ties go to the even grid index.
+    """
+
     denominator: Annotated[int, Field(gt=0)]
     
     def forward(self, pattern: Pattern) -> Pattern:
         notes : list[tuple[Fraction, Note]] = []
         for start_time, note in pattern.notes:
-            quantized_time = start_time.limit_denominator(self.denominator)
+            grid_index = round(start_time * self.denominator)
+            quantized_time = Fraction(grid_index, self.denominator)
             notes.append((quantized_time, note))
         return Pattern(notes=notes, duration=pattern.duration)
