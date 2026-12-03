@@ -40,3 +40,36 @@ def test_to_track_avoids_cumulative_tick_truncation_drift():
     track_3 = Timeline(canvas=[(Fraction(0), 0, p3)]).to_track(PlaybackConfig(ppq=100))
     total_ticks_3 = sum(msg.time for msg in track_3 if msg.type in ('note_on', 'note_off'))
     assert total_ticks_3 == 100
+
+
+def test_to_track_preserves_effective_programs_in_export_window():
+    pattern = Pattern(notes=[(Fraction(0), Note(note=60))])
+    timeline = Timeline(canvas=[
+        (Fraction(1, 4), 2, ProgramChange(program=40)),
+        (Fraction(0), 2, ProgramChange(program=10)),
+        (Fraction(0), 3, ProgramChange(program=15)),
+        (Fraction(1, 2), 2, pattern),
+        (Fraction(1, 2), 3, ProgramChange(program=25)),
+        (Fraction(3, 4), 3, ProgramChange(program=30)),
+        (Fraction(1), 2, ProgramChange(program=50)),
+        (Fraction(5, 4), 3, ProgramChange(program=60)),
+    ])
+    config = PlaybackConfig(start_time=Fraction(1, 2), end_time=Fraction(1))
+
+    track = timeline.to_track(config)
+
+    assert [
+        (msg.channel, msg.program, msg.time)
+        for msg in track
+        if msg.type == 'program_change'
+    ] == [(2, 40, 0), (3, 25, 0), (3, 30, 0)]
+    assert [msg.type for msg in track] == [
+        'set_tempo', 'program_change', 'program_change', 'note_on', 'note_off', 'program_change',
+    ]
+
+
+def test_to_track_omits_program_changes_from_empty_window():
+    timeline = Timeline(canvas=[(Fraction(0), 2, ProgramChange(program=40))])
+    config = PlaybackConfig(start_time=Fraction(1), end_time=Fraction(1))
+
+    assert [msg.type for msg in timeline.to_track(config)] == ['set_tempo']

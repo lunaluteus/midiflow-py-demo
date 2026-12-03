@@ -28,6 +28,7 @@ class Timeline(BaseModel):
     def to_track(self, config : PlaybackConfig) -> MidiTrack:
         """Render the timeline into a single `mido.MidiTrack`."""
         events : list[tuple[Fraction, int, Message]] = []
+        initial_programs: dict[int, tuple[Fraction, int]] = {}
         for time, channel, item in self.canvas:
             if isinstance(item, Pattern):
                 for start_time, note in item.notes:
@@ -37,7 +38,19 @@ class Timeline(BaseModel):
                         events.append((time + start_time + note.duration, channel,
                                        Message('note_off', note=note.note, velocity=note.velocity, channel=channel)))
             elif isinstance(item, ProgramChange):
-                events.append((time, channel, Message('program_change', program=item.program, channel=channel)))
+                if config.end_time is not None and time >= config.end_time:
+                    continue
+                if time <= config.start_time:
+                    previous = initial_programs.get(channel)
+                    if previous is None or time >= previous[0]:
+                        initial_programs[channel] = (time, item.program)
+                else:
+                    events.append((time, channel, Message('program_change', program=item.program, channel=channel)))
+
+        if config.end_time is None or config.start_time < config.end_time:
+            for channel, (_, program) in initial_programs.items():
+                events.append((config.start_time, channel, Message('program_change', program=program, channel=channel)))
+
         event_priority = {'note_off': 0, 'program_change': 1, 'note_on': 2}
         events = sorted(events, key=lambda e: (e[0], event_priority.get(e[2].type, 3), e[1]))
         track = MidiTrack()
