@@ -114,15 +114,15 @@ class Stretch(Modifier):
         return Pattern(notes=notes, duration=pattern.duration * self.factor)
 
 class ScaleVelocity(Modifier):
-    """Scale the velocity of all notes by a specified factor."""
+    """Scale the velocity of all notes by a finite factor."""
     
-    factor: Annotated[float, Field(ge=0)]
+    factor: Annotated[float, Field(ge=0, allow_inf_nan=False)]
     
     def forward(self, pattern: Pattern) -> Pattern:
         notes : list[tuple[Fraction, Note]] = []
         for start_time, note in pattern.notes:
-            new_note = Note(duration=note.duration, note=note.note, 
-                     velocity=max(0, min(127, int(note.velocity * self.factor))))
+            velocity = int(max(0, min(127, note.velocity * self.factor)))
+            new_note = Note(duration=note.duration, note=note.note, velocity=velocity)
             notes.append((start_time, new_note))
         return Pattern(notes=notes, duration=pattern.duration)
 
