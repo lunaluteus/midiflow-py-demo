@@ -1,4 +1,7 @@
+from contextlib import nullcontext
 from fractions import Fraction
+from types import SimpleNamespace
+
 import midiflow as mf
 
 config = mf.PlaybackConfig(tempo=500000, ppq=480)
@@ -21,7 +24,24 @@ timeline = mf.Timeline(canvas=[
     ("11/4", 0, mf.ProgramChange(program=40))
 ])
 
-timeline.play(config)
+
+def test_play_sends_notes_and_program_change(monkeypatch):
+    messages = []
+    output = SimpleNamespace(send=messages.append)
+    monkeypatch.setattr("midiflow.timeline.open_output", lambda: nullcontext(output))
+
+    # Keep the real playback iterator and shorten its waits.
+    timeline.play(mf.PlaybackConfig(tempo=1, ppq=config.ppq))
+
+    assert [msg.note for msg in messages if msg.type == "note_on"] == [
+        note.note for _, note in pattern1112f.notes
+    ]
+    assert sum(msg.type == "note_off" for msg in messages) == len(pattern1112f.notes)
+    assert [msg.program for msg in messages if msg.type == "program_change"] == [40]
+
+
+if __name__ == "__main__":
+    timeline.play(config)
 
 """
 A5- D5_ F5=
